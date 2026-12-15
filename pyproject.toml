@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "neural-commits-bridge"
+version = "0.1.0"
+description = "A local, versioned claim companion for Ollama and FreeHand"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+readme = "README.md"
+
+[project.optional-dependencies]
+projector = ["numpy>=1.26", "safetensors>=0.4"]
+
+[project.scripts]
+neural-commits-bridge = "neural_commits_bridge.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
