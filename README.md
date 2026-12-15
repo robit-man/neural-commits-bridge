@@ -1,8 +1,10 @@
 # Neural Commits Bridge
 
-A local companion for scoped, versioned memory with Ollama and FreeHand. Stage an
-explicit claim, admit it against an independently reviewed receipt, and switch or
-roll back the active revision without rebuilding the model.
+A local inference and memory gateway for Ollama and FreeHand. Forward ordinary
+requests to Ollama and route registered procedure requests to a compatible
+native runner. Stage an explicit claim, admit it against an independently
+reviewed receipt, and switch or roll back the active revision without
+rebuilding the model.
 
 The stock adapter sends an allowed-result JSON schema to Ollama. The current
 question or formatting instruction goes in the prompt. The approved answer
@@ -18,7 +20,7 @@ be on loopback. The default state path is
 `~/.local/state/neural-commits-bridge`.
 
 ```sh
-uv tool install git+https://github.com/robit-man/neural-commits-bridge@v0.1.0
+uv tool install git+https://github.com/robit-man/neural-commits-bridge@v0.2.0
 neural-commits-bridge init --model robit/qwen4-35b-a3b-obliterated
 neural-commits-bridge probe
 neural-commits-bridge serve
@@ -29,6 +31,55 @@ or workflows. Set `--port` during initialization if port 8765 is in use. `init`
 pins the installed tag's manifest digest. The stock adapter checks it before and
 after a generation. A tag that moves needs a new binding. Requests through
 ollama-unify use its background/yield class.
+
+## Route a FreeHand workflow
+
+Point FreeHand's OpenAI Chat connection at `http://127.0.0.1:8765/v1`.
+Unaffiliated chat requests and model discovery go to the Ollama origin
+selected at `init`. Model names, tool calls, streaming output, and
+ollama-unify progress and retry signals pass through.
+
+For a registered workflow, place a `routing.json` file in the bridge state
+directory or select it with `serve --routes PATH`. Set `model` to the name
+FreeHand uses and `runner_model` to the name served by the native provider
+when these differ.
+
+```json
+{
+  "scopes": {
+    "Relay-972EF14CC63E": {
+      "model": "robit/qwen4-35b-a3b-obliterated:latest",
+      "origin": "http://127.0.0.1:8766",
+      "runner_model": "qwen4-ncq2-workflow"
+    }
+  }
+}
+```
+
+Configure the matching scope and the bridge API base in FreeHand 0.1.20
+or later. FreeHand sends the scope in `X-FreeHand-Workflow-Scope`, outside
+the model prompt. The bridge checks the registered scope and requested
+model before selecting a runner. A missing registration, model mismatch
+or unavailable runner returns a request error. The provider independently
+checks the active Neural Commit against its binding and uses its frozen
+policy until that scope has an approved head.
+[FreeHand workflow configuration](https://github.com/robit-man/FreeHand/blob/main/docs/config.md#commands-trust-and-hooks) ·
+[Native procedure provider](https://github.com/robit-man/neural-commits/blob/ncq2/es-planning/docs/FREEHAND-LIVE-QUALIFICATION.md#serving-a-released-scope)
+
+To let the bridge manage a runner, add a `command` array to the route.
+Supply the native provider's command as an absolute executable followed
+by its arguments. Use the same scope, port, model, runtime, workspace and
+backplane as the provider configuration. The bridge starts the process
+on the first scoped request, waits for its registered model to appear
+at `/v1/models`, and keeps it resident. It stops managed processes on
+service shutdown. Routes with the same endpoint share the same runner
+command. For a CUDA runner use the host's broker-wrapped command so the
+process acquires and releases its GPU lease.
+
+Keep the bridge and runners on loopback. A scope identifies the local
+workflow; the application verifier controls which revisions qualify for
+publication. Claim reads and proposals continue to use the private
+bearer credential described below.
 
 ## Stage, approve, read and roll back
 
@@ -96,7 +147,7 @@ The compiler executes locally and reads the vocabulary without loading model
 weights.
 
 Install the optional dependencies with
-`uv tool install 'neural-commits-bridge[projector] @ git+https://github.com/robit-man/neural-commits-bridge@v0.1.0'`.
+`uv tool install 'neural-commits-bridge[projector] @ git+https://github.com/robit-man/neural-commits-bridge@v0.2.0'`.
 Build the tokenizer utility against the llama.cpp headers matching the
 installed library. For Ollama 0.40.21 on the measured host that was
 `59b716523f1ba73be12a9f0f51eb4c072b7fa523`.
@@ -125,7 +176,7 @@ The approved revision records the imported tensor digest.
 | --- | --- |
 | Stock Ollama exact claims | One adapter for local models that pass the structured-output probe. Typed claim releases bind the installed model digest. |
 | Learned claim compilation | Same stock read path. A compatible exported head, the original GGUF vocabulary, and independent claim approval are required. |
-| Live activation-conditioned inference | Uses a runner adapter that exposes the expected hidden tensor and score adjustment point. A projector is qualified against a specific checkpoint, tokenizer, precision, and runtime. A shared adapter can cover models that expose the same compatible boundary. This release provides the stock companion and bundle compiler. The native hook remains a separate runner integration. |
+| Live activation-conditioned inference | The gateway routes a registered scope to a local activation-aware runner. The runner checks the approved readout's checkpoint, tokenizer, precision, and runtime binding. |
 
 The stock path implements exact scoped recall and persistent revisions. Workflows
 that learn from live hidden activations or alter action scores use the native
@@ -138,4 +189,4 @@ bindings separate from FreeHand chat history.
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
 
-Tests use an isolated local store and a simulated Ollama adapter.
+Tests use isolated local stores and simulated inference endpoints.

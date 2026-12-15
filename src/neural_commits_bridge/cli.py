@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import signal
 import sqlite3
 import sys
 
@@ -30,6 +31,10 @@ def stage_projector(store, args):
                                     args.detokenizer, args.cpu_plugin, args.evidence_digest, args.source))
 
 
+def stop_service(*_):
+    raise KeyboardInterrupt
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="neural-commits-bridge", description=__doc__)
     parser.add_argument("--version", action="version", version=VERSION)
@@ -41,7 +46,8 @@ def main(argv=None):
     init.add_argument("--model", required=True)
     init.add_argument("--digest")
     init.add_argument("--port", type=int, default=8765)
-    actions.add_parser("serve", help="serve explicit reads and unapproved proposals on loopback")
+    service = actions.add_parser("serve", help="serve the local inference gateway and claim API")
+    service.add_argument("--routes", type=Path, help="trusted workflow routes (defaults to STATE/routing.json)")
     actions.add_parser("probe", help="check structured output on the pinned model")
     stage = actions.add_parser("stage", help="stage a claim from a JSON file or stdin")
     stage.add_argument("file")
@@ -72,7 +78,14 @@ def main(argv=None):
         else:
             store = Store(args.state)
             if args.command == "serve":
-                serve(store)
+                default = store.home / "routing.json"
+                source = args.routes or (default if default.is_file() else None)
+                routes = json_file(source) if source is not None else None
+                previous = signal.signal(signal.SIGTERM, stop_service)
+                try:
+                    serve(store, routes)
+                finally:
+                    signal.signal(signal.SIGTERM, previous)
                 return 0
             if args.command == "probe":
                 output = store.backend.read({"value": "companion-check-173", "status": "reported"},
