@@ -1,6 +1,6 @@
 """Compile exact claims from the research rank-16/32/64/128 bundle format."""
 
-from hashlib import file_digest
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -12,8 +12,11 @@ MAX_BUNDLE_BYTES = 64 * 1024 * 1024
 
 
 def sha_file(path):
+    value = hashlib.sha256()
     with path.open("rb") as stream:
-        return "sha256:" + file_digest(stream, "sha256").hexdigest()
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            value.update(block)
+    return "sha256:" + value.hexdigest()
 
 
 def consensus(keys, coefficients, positions, tokens):
