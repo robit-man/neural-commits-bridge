@@ -38,6 +38,30 @@ class StoreTests(unittest.TestCase):
         proposal = self.store.stage(value)
         return self.store.approve(proposal["candidate"], value, admit=admitted)
 
+    def test_explicit_native_adapter_binding_survives_restart(self):
+        class NativeAdapter:
+            kind = "native-test-v1"
+            origin = "http://127.0.0.1:18215"
+            model = "phosphor"
+
+            def model_digest(self):
+                return PIN
+
+            def read(self, claim, fields):
+                return admitted(claim, fields)
+
+        backend = NativeAdapter()
+        native = Store.init_backend(Path(self.root.name) / "native", backend=backend, port=8766)
+        claim = fact(status="verified")
+        staged = native.stage(claim)
+        committed = native.approve(staged["candidate"], claim)
+        assert Store(native.home, backend=backend).resolve(claim["scope"]) == (committed, claim)
+        with self.assertRaisesRegex(BridgeError, "unsupported serving adapter"):
+            Store(native.home)
+        with patch.object(NativeAdapter, "model_digest", return_value="sha256:" + "b" * 64):
+            with self.assertRaisesRegex(BridgeError, "model digest differs"):
+                Store(native.home, backend=backend)
+
     def test_revisions_survive_restart_and_cas(self):
         original, correction = fact(), fact("41 volts", "verified")
         old = self.write(original)

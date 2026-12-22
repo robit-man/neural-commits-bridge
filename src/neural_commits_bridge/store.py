@@ -21,25 +21,37 @@ def private_json(path, data):
 
 
 class Store:
-    def __init__(self, home):
+    def __init__(self, home, *, backend=None):
         self.home = Path(home).expanduser().absolute()
         require(self.home.is_dir() and not self.home.is_symlink(), "run init to create the local store", 404)
         self.config = json.loads((self.home / "config.json").read_bytes())
         self.binding = self.config["binding"]
-        require(self.binding["kind"] == OllamaBackend.kind, "unsupported serving adapter", 409)
-        self.backend = OllamaBackend(self.binding["origin"], self.binding["model"], self.binding["digest"])
+        if backend is None:
+            require(self.binding["kind"] == OllamaBackend.kind, "unsupported serving adapter", 409)
+            backend = OllamaBackend(self.binding["origin"], self.binding["model"], self.binding["digest"])
+        require(backend.kind == self.binding["kind"] and backend.origin == self.binding["origin"]
+                and backend.model == self.binding["model"], "serving adapter binding differs", 409)
+        self.backend = backend
+        if backend.kind != OllamaBackend.kind:
+            require(hash_id(backend.model_digest()) == self.binding["digest"], "serving model digest differs", 409)
 
     @classmethod
     def init(cls, home, *, ollama, model, port, expected_digest=None):
+        backend = OllamaBackend(ollama, model, expected_digest)
+        return cls.init_backend(home, backend=backend, port=port)
+
+    @classmethod
+    def init_backend(cls, home, *, backend, port):
+        """Bind the transactional catalog to an explicitly supplied native adapter."""
         home = Path(home).expanduser().absolute()
         require(not home.exists() and not home.is_symlink(), "state directory already exists", 409)
-        backend = OllamaBackend(ollama, model, expected_digest)
-        binding = dict(kind=backend.kind, origin=backend.origin, model=backend.model, digest=backend.model_digest())
+        binding = dict(kind=backend.kind, origin=loopback_origin(backend.origin), model=backend.model,
+                       digest=hash_id(backend.model_digest()))
         origin = loopback_origin(f"http://127.0.0.1:{port}")
         home.mkdir(mode=0o700, parents=True)
         private_json(home / "config.json", dict(protocol=PROTOCOL, binding=binding, origin=origin))
         private_json(home / "client.json", dict(protocol=PROTOCOL, url=origin, token=secrets.token_urlsafe(32)))
-        store = cls(home)
+        store = cls(home, backend=backend)
         with store.connection() as db:
             db.executescript("""
                 CREATE TABLE revisions(id TEXT PRIMARY KEY, scope TEXT NOT NULL, body TEXT NOT NULL,
