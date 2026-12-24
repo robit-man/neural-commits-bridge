@@ -3,6 +3,7 @@
 from contextlib import contextmanager
 from hashlib import sha256
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -75,9 +76,25 @@ class RuntimeClient:
         return value
 
 
+def activation_fields(value):
+    require(isinstance(value, dict) and set(value) == {"site", "width", "peaks"}
+            and isinstance(value["site"], str) and re.fullmatch(r"[A-Za-z0-9_.]{1,180}", value["site"])
+            and type(value["width"]) is int and 0 < value["width"] <= 32768
+            and isinstance(value["peaks"], list) and len(value["peaks"]) <= 8, "invalid activation summary")
+    for entry in value["peaks"]:
+        require(isinstance(entry, dict) and set(entry) == {"channel", "delta"}
+                and type(entry["channel"]) is int and 0 <= entry["channel"] < value["width"]
+                and type(entry["delta"]) in (int, float) and abs(entry["delta"]) <= 1000
+                and math.isfinite(entry["delta"]), "invalid activation coordinate")
+    require(len({entry["channel"] for entry in value["peaks"]}) == len(value["peaks"]),
+            "duplicate activation coordinates")
+    return value
+
+
 def event(value):
     keys = {"kind", "session", "turn", "request", "provider", "model", "scope", "status", "features", "revision"}
-    require(isinstance(value, dict) and set(value) == keys, "unexpected observation fields")
+    require(isinstance(value, dict) and keys <= set(value) <= keys | {"activation"},
+            "unexpected observation fields")
     require(value["kind"] in KINDS and isinstance(value["session"], str) and SESSION.fullmatch(value["session"])
             and type(value["turn"]) is int and 0 <= value["turn"] < 2**31
             and type(value["request"]) is int and 0 <= value["request"] < 2**31
@@ -87,6 +104,9 @@ def event(value):
     applicability(value["scope"], value["features"])
     require(is_id(value["revision"]) if value["kind"] == "application" else value["revision"] is None,
             "invalid reported native application")
+    if "activation" in value:
+        require(value["kind"] == "application", "activation summary requires a runtime application")
+        activation_fields(value["activation"])
     return json.loads(canonical(value))
 
 
@@ -136,6 +156,18 @@ class Observations:
             db.execute("INSERT OR IGNORE INTO activity (id, session, kind, scope, body) VALUES (?, ?, ?, ?, ?)",
                        (identifier, row["session"], row["kind"], row["scope"], data.decode("utf-8")))
         return identifier
+
+    def decision(self, session, request):
+        require(isinstance(session, str) and SESSION.fullmatch(session)
+                and type(request) is int and 0 < request < 2**31, "invalid host decision reference")
+        with self.connect() as db:
+            rows = db.execute("SELECT id, body FROM activity WHERE session=? AND kind='decision' "
+                              "AND json_extract(body, '$.request')=? ORDER BY seq DESC LIMIT 1",
+                              (session, request)).fetchone()
+        if rows is None:
+            return None
+        identifier, body = rows
+        return {"id": identifier, **event(json.loads(body))}
 
     def recent(self, *, session=None, kind=None, scope=None, limit=20):
         require(session is None or isinstance(session, str) and SESSION.fullmatch(session), "invalid session filter")

@@ -20,12 +20,20 @@ class TransferTest(unittest.TestCase):
             self.assertEqual(len(set(ids)), 1)
             self.assertEqual(Observations(root, create=False).recent(session="session-1"), [{"id": ids[0], **row}])
             self.assertEqual(store.recent(kind="application"), [])
+            self.assertEqual(store.decision("session-1", 2), {"id": ids[0], **row})
+            self.assertIsNone(store.decision("session-1", 3))
             with self.assertRaises(BridgeError):
                 store.record(dict(row, revision="b" * 64))
             with self.assertRaises(BridgeError):
                 store.record(dict(row, content="raw private transcript"))
             with self.assertRaises(BridgeError):
                 store.record(dict(row, session="../other"))
+            activation = {"site": "model.layers.14.mlp.down_proj", "width": 8,
+                          "peaks": [{"channel": 1, "delta": 0.01}]}
+            with self.assertRaises(BridgeError):
+                store.record(dict(row, activation=activation))
+            store.record(dict(row, kind="application", revision="b" * 64, activation=activation))
+            self.assertEqual(store.recent(kind="application")[0]["activation"], activation)
 
     def test_scope_features_and_exclusions(self):
         scope = "a" * 64
