@@ -54,3 +54,13 @@ Keep v1 exact claims and registered-workflow routing as independent compatibilit
 - Treat publication as a separate release gate. Preserve captured evidence and
   generated work in the user's local qualification directory. No credentials,
   raw conversations, weights or benchmark-specific branches belong in Git.
+
+### Runtime prerequisite checks
+
+An admitted lesson can declare executable alternatives. The host checks
+them in the actual tool environment and supplies separate executable
+fingerprints. Text typed in a task cannot supply an executable fact. The
+same eligibility rule applies in the bridge preflight and at inference.
+Hosts recheck availability before sending a native request so a changed
+environment can cause an abstention. Runtime bindings require fresh
+qualification after a semantic profile change.

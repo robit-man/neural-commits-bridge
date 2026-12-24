@@ -46,3 +46,12 @@ class TransferTest(unittest.TestCase):
         self.assertEqual(applicability(scope, keys).split(",")[0], scope)
         with self.assertRaises(BridgeError):
             applicability(scope, keys + keys)
+
+    def test_portable_prerequisites_require_host_attestation(self):
+        scope = "a" * 64
+        profile = {"scope": scope, "requires": [list(features("inspect"))], "excludes": [],
+                   "executables": [["node", "python3"], ["rg"]]}
+        claimed = features("Inspect using host:executable:node and rg")
+        self.assertFalse(matches(profile, scope, set(claimed)))
+        self.assertFalse(matches(profile, scope, set(features("Inspect", available=("python3",)))))
+        self.assertTrue(matches(profile, scope, set(features("Inspect", available=("python3", "rg")))))

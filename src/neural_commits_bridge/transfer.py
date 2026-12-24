@@ -19,8 +19,10 @@ CONTEXT_HEADER = "X-Neural-Transfer-Context"
 APPLIED_HEADER = "X-Neural-Transfer-Applied"
 ID = re.compile(r"[a-f0-9]{64}", re.ASCII)
 FEATURE = re.compile(r"(?<![a-z0-9_-])[a-z][a-z0-9_-]{2,39}(?![a-z0-9_-])", re.ASCII)
+EXECUTABLE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.+-]{0,47}", re.ASCII)
 SESSION = re.compile(r"[A-Za-z0-9_-]{1,100}", re.ASCII)
 MAX_FEATURES = 96
+MAX_EXECUTABLES = 64
 KINDS = ("decision", "outcome", "application")
 
 
@@ -28,15 +30,32 @@ def is_id(value):
     return isinstance(value, str) and ID.fullmatch(value) is not None
 
 
-def features(text, *, facts=()):
+def executable_feature(name):
+    require(isinstance(name, str) and EXECUTABLE.fullmatch(name), "invalid executable prerequisite")
+    return sha256(("host:executable:" + name).encode("ascii")).hexdigest()
+
+
+def executable_groups(profile):
+    groups = profile.get("executables", [])
+    require(isinstance(groups, list) and len(groups) <= 8
+            and all(isinstance(group, list) and 1 <= len(group) <= 8
+                    and all(isinstance(name, str) and EXECUTABLE.fullmatch(name) for name in group)
+                    and len(set(group)) == len(group) for group in groups), "invalid executable prerequisite groups")
+    return groups
+
+
+def features(text, *, facts=(), available=()):
     """Keep task applicability local, with a bounded stable word fingerprint."""
     require(isinstance(text, str), "expected person-authored task text")
     require(isinstance(facts, (list, tuple)) and len(facts) <= 16
             and all(isinstance(fact, str) and FEATURE.fullmatch(fact) for fact in facts), "invalid local context facts")
     local = tuple(f"host:{fact}" for fact in dict.fromkeys(facts))
     words = sorted(set(FEATURE.findall(text[:32768].lower())))
-    terms = (*local, *words[:MAX_FEATURES - len(local)])
-    return tuple(sorted(sha256(term.encode("ascii")).hexdigest() for term in terms))
+    require(isinstance(available, (list, tuple)) and len(available) <= MAX_EXECUTABLES,
+            "invalid executable availability")
+    executables = tuple(executable_feature(name) for name in dict.fromkeys(available))
+    terms = (*local, *words[:MAX_FEATURES - len(local) - len(executables)])
+    return tuple(sorted((*executables, *(sha256(term.encode("ascii")).hexdigest() for term in terms))))
 
 
 def applicability(scope, keys):
@@ -52,8 +71,14 @@ def matches(profile, scope, keys):
             and all(isinstance(group, list) and 1 <= len(group) <= 12 and all(map(is_id, group))
                     for group in groups)):
         return False
+    need = executable_groups(profile)
     return (profile.get("scope") == scope and all(keys.intersection(group) for group in groups)
-            and not keys.intersection(excluded))
+            and not keys.intersection(excluded)
+            and all(any(executable_feature(name) in keys for name in alternatives) for alternatives in need))
+
+
+def specificity(profile):
+    return len(profile["requires"]) + len(executable_groups(profile))
 
 
 class RuntimeClient:
@@ -77,6 +102,8 @@ class RuntimeClient:
                         and type(row.get("width")) is int and 0 < row["width"] <= 32768
                         and isinstance(row.get("site"), str) and len(row["site"]) <= 180 for row in lessons),
                 "invalid admitted native revision list", 502)
+        for row in lessons:
+            executable_groups(row)
         return value
 
 
