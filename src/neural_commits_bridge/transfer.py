@@ -28,11 +28,15 @@ def is_id(value):
     return isinstance(value, str) and ID.fullmatch(value) is not None
 
 
-def features(text):
+def features(text, *, facts=()):
     """Keep task applicability local, with a bounded stable word fingerprint."""
     require(isinstance(text, str), "expected person-authored task text")
-    words = dict.fromkeys(FEATURE.findall(text[:32768].lower()))
-    return tuple(sorted(sha256(term.encode("ascii")).hexdigest() for term in tuple(words)[:MAX_FEATURES]))
+    require(isinstance(facts, (list, tuple)) and len(facts) <= 16
+            and all(isinstance(fact, str) and FEATURE.fullmatch(fact) for fact in facts), "invalid local context facts")
+    local = tuple(f"host:{fact}" for fact in dict.fromkeys(facts))
+    words = sorted(set(FEATURE.findall(text[:32768].lower())))
+    terms = (*local, *words[:MAX_FEATURES - len(local)])
+    return tuple(sorted(sha256(term.encode("ascii")).hexdigest() for term in terms))
 
 
 def applicability(scope, keys):
