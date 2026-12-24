@@ -5,9 +5,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import sqlite3
 from threading import BoundedSemaphore
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from .gateway import Gateway
+from .transfer import Observations, PROTOCOL as TRANSFER_PROTOCOL
 from .protocol import (BridgeError, MAX_BODY, PROTOCOL, canonical, fields_of, object_fields, require)
 
 
@@ -38,7 +39,18 @@ def handler_for(store, token, gateway=None):
                 return dict(protocol=PROTOCOL, adapter=store.backend.kind, model=store.backend.model)
             require(compare_digest(self.headers.get("Authorization", "").encode(),
                                    ("Bearer " + token).encode()), "authentication required", 401)
-            require(method == "POST" and self.path in ("/v1/claims/read", "/v1/claims/propose"),
+            path = urlsplit(self.path)
+            if method == "GET" and path.path == "/v1/transfer/observations":
+                query = parse_qs(path.query, max_num_fields=4)
+                require(set(query) <= {"session", "scope", "kind"} and all(len(pair) == 1 for pair in query.values()),
+                        "invalid observation filters")
+                try:
+                    observations = Observations(store.home / "transfer", create=False)
+                    rows = observations.recent(**{key: values[0] for key, values in query.items()})
+                except FileNotFoundError:
+                    rows = []
+                return dict(protocol=TRANSFER_PROTOCOL, observations=rows)
+            require(method == "POST" and self.path in ("/v1/claims/read", "/v1/claims/propose", "/v1/transfer/observe"),
                     "unknown endpoint", 404)
             length = self.headers.get("Content-Length", "")
             require(length.isascii() and length.isdecimal() and len(length) < 8 and 0 < int(length) <= MAX_BODY,
@@ -48,6 +60,8 @@ def handler_for(store, token, gateway=None):
                 raw = json.loads(self.rfile.read(int(length)))
             except (ValueError, OSError) as error:
                 raise BridgeError(400, "invalid request JSON") from error
+            if self.path == "/v1/transfer/observe":
+                return dict(protocol=TRANSFER_PROTOCOL, observation=Observations(store.home / "transfer").record(raw))
             if self.path.endswith("/propose"):
                 require(isinstance(raw, dict) and "projector" not in raw, "projector import is a local operation")
                 return store.stage(raw)

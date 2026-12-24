@@ -190,3 +190,21 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
 
 Tests use isolated local stores and simulated inference endpoints.
+
+## Behavior transfer
+
+The optional `neural-commits-transfer/v1` profile records host observations
+independently of the provider. In-process hosts use `Observations.record`,
+`Observations.recent` and `RuntimeClient.capabilities` from
+`neural_commits_bridge.transfer`. The authenticated loopback companion also
+exposes `POST /v1/transfer/observe` and `GET /v1/transfer/observations`.
+Observation rows contain request and session references. The originating
+host keeps the actual conversation and tool results.
+
+The model runtime is a separate local process with its own exact checkpoint
+binding and independent admission gate. An ordinary completion confirms an
+application with the `X-Neural-Transfer-Applied` response header. The host
+supplies applicability metadata outside conversation messages. Neither
+a captured outcome nor a registered route grants admission.
+
+See the [generalized transfer work orders](docs/GENERALIZED-TRANSFER.md).
