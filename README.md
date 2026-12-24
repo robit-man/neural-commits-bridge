@@ -207,4 +207,11 @@ application with the `X-Neural-Transfer-Applied` response header. The host
 supplies applicability metadata outside conversation messages. Neither
 a captured outcome nor a registered route grants admission.
 
+Discover a matching [standalone Neural Commits engine](https://github.com/robit-man/neural-commits)
+using `neural_commits_bridge.engine.discover(source, model)`. The bridge reads a
+private owner-only descriptor and checks the engine's binding and available
+capabilities. A harness can use `RunOutbox` to retry references after a restart.
+Evidence assessment, cold qualification and activation selection are owned by
+the Neural Commits engine.
+
 See the [generalized transfer work orders](docs/GENERALIZED-TRANSFER.md).

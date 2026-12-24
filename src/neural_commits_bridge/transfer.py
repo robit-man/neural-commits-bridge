@@ -96,6 +96,14 @@ class RuntimeClient:
                 and 256 <= value["context"] <= 2**24 and type(value.get("tools")) is bool
                 and type(value.get("approved")) is int and 0 <= value["approved"] <= 256,
                 "native runtime differs from the expected capability or binding", 409)
+        if "max_output_tokens" in value:
+            require(type(value["max_output_tokens"]) is int
+                    and 1 <= value["max_output_tokens"] <= value["context"], "invalid native output limit", 502)
+        if "request_options" in value:
+            options = value["request_options"]
+            require(isinstance(options, list) and len(options) <= 32
+                    and all(isinstance(key, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,63}", key) for key in options)
+                    and len(set(options)) == len(options), "invalid native request options", 502)
         lessons = value.get("lessons")
         require(isinstance(lessons, list) and len(lessons) == value["approved"]
                 and all(isinstance(row, dict) and all(is_id(row.get(key)) for key in ("revision", "slot", "scope"))
