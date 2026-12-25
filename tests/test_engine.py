@@ -59,12 +59,22 @@ class EngineTest(unittest.TestCase):
         ]
         row = {"revision": "c" * 64, "slot": "d" * 64, "scope": "e" * 64, "site": phases[0]["site"], "width": 64,
                "requires": [[item["feature"] for item in phases]], "phases": phases}
+        edit = {"feature": phases[1]["feature"], "count": 4, "peaks": [{"position": 2, "channel": 9, "delta": -0.02}]}
+        row["position_edits"] = [edit]
         caps = {"protocol": TRANSFER, "model": "model", "binding": BINDING, "context": 262144, "tools": True,
                 "approved": 1, "lessons": [row]}
         with endpoint(caps) as origin:
             client = EngineClient({"protocol": PROTOCOL, "source": SOURCE, "origin": origin, "model": "model",
                                    "binding": BINDING, "token": TOKEN})
             self.assertEqual(client.capabilities(), caps)
+            edit["peaks"][0]["position"] = 4
+            with self.assertRaisesRegex(BridgeError, "activation coordinate"):
+                client.capabilities()
+            edit["peaks"][0]["position"] = 2
+            edit["feature"] = None
+            with self.assertRaisesRegex(BridgeError, "applicability"):
+                client.capabilities()
+            row.pop("position_edits")
             phases[1]["feature"] = phases[0]["feature"]
             with self.assertRaisesRegex(BridgeError, "applicability"):
                 client.capabilities()

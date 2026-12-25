@@ -112,6 +112,7 @@ class RuntimeClient:
                 "invalid admitted native revision list", 502)
         for row in lessons:
             executable_groups(row)
+            widths = {None: row["width"]}
             if "phases" in row:
                 phases = row["phases"]
                 require(isinstance(phases, list) and 2 <= len(phases) <= 4 and all(
@@ -123,21 +124,50 @@ class RuntimeClient:
                         "native phase directions differ from applicability", 502)
                 for phase in phases:
                     activation_fields({key: phase[key] for key in ("site", "width", "peaks")})
+                widths = {phase["feature"]: phase["width"] for phase in phases}
+            if "position_edits" in row:
+                edits = row["position_edits"]
+                require(isinstance(edits, list) and 1 <= len(edits) <= len(widths)
+                        and all(isinstance(edit, dict) and set(edit) == {"feature", "count", "peaks"}
+                                and (edit["feature"] is None or is_id(edit["feature"])) for edit in edits),
+                        "invalid native position edits", 502)
+                covered = {edit["feature"] for edit in edits}
+                require(covered <= widths.keys() and len(covered) == len(edits),
+                        "native position edits differ from applicability", 502)
+                for edit in edits:
+                    position_edit_fields({"count": edit["count"], "peaks": edit["peaks"]}, widths[edit["feature"]])
         return value
 
 
-def activation_fields(value):
-    require(isinstance(value, dict) and set(value) == {"site", "width", "peaks"}
-            and isinstance(value["site"], str) and re.fullmatch(r"[A-Za-z0-9_.]{1,180}", value["site"])
-            and type(value["width"]) is int and 0 < value["width"] <= 32768
-            and isinstance(value["peaks"], list) and len(value["peaks"]) <= 8, "invalid activation summary")
-    for entry in value["peaks"]:
-        require(isinstance(entry, dict) and set(entry) == {"channel", "delta"}
-                and type(entry["channel"]) is int and 0 <= entry["channel"] < value["width"]
+def _check_peaks(peaks, width, positions=None):
+    fields = {"channel", "delta"} | ({"position"} if positions is not None else set())
+    require(isinstance(peaks, list) and len(peaks) <= 8, "invalid activation summary")
+    for entry in peaks:
+        require(isinstance(entry, dict) and set(entry) == fields
+                and type(entry["channel"]) is int and 0 <= entry["channel"] < width
                 and type(entry["delta"]) in (int, float) and abs(entry["delta"]) <= 1000
-                and math.isfinite(entry["delta"]), "invalid activation coordinate")
-    require(len({entry["channel"] for entry in value["peaks"]}) == len(value["peaks"]),
+                and math.isfinite(entry["delta"])
+                and (positions is None or (type(entry["position"]) is int and 0 <= entry["position"] < positions)),
+                "invalid activation coordinate")
+    require(len({(entry.get("position"), entry["channel"]) for entry in peaks}) == len(peaks),
             "duplicate activation coordinates")
+
+
+def position_edit_fields(value, width):
+    require(isinstance(value, dict) and set(value) == {"count", "peaks"}
+            and type(value["count"]) is int and 2 <= value["count"] <= 32, "invalid native position count")
+    _check_peaks(value["peaks"], width, value["count"])
+    return value
+
+
+def activation_fields(value):
+    required = {"site", "width", "peaks"}
+    require(isinstance(value, dict) and required <= set(value) <= required | {"position_edit"}
+            and isinstance(value["site"], str) and re.fullmatch(r"[A-Za-z0-9_.]{1,180}", value["site"])
+            and type(value["width"]) is int and 0 < value["width"] <= 32768, "invalid activation summary")
+    _check_peaks(value["peaks"], value["width"])
+    if "position_edit" in value:
+        position_edit_fields(value["position_edit"], value["width"])
     return value
 
 
