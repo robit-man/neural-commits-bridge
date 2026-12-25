@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "neural-commits-bridge"
-version = "0.4.0"
+version = "0.4.1"
 description = "A local inference and versioned memory gateway for Ollama and FreeHand"
 requires-python = ">=3.11"
 license = "MIT"

@@ -41,6 +41,15 @@ class EngineClient(RuntimeClient):
         require(len(canonical(envelope)) <= 16384, "engine run exceeded its metadata budget")
         return request_json(self.origin, RUNS, envelope, headers=self._headers, timeout=0.75)
 
+    def history(self, scope):
+        require(is_id(scope), "invalid verification scope")
+        result = request_json(self.origin, f"{RUNS}?scope={scope}", headers=self._headers, timeout=0.75)
+        require(isinstance(result, dict), "invalid engine verification history", 502)
+        runs = result.get("runs")
+        require(isinstance(runs, list) and len(runs) <= 8 and all(isinstance(row, dict) for row in runs),
+                "invalid engine verification history", 502)
+        return runs
+
 
 def discover(source, model, *, root=None):
     """Return one private, matching engine descriptor. An ambiguous or unavailable endpoint abstains."""

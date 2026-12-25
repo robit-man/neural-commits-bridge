@@ -86,3 +86,18 @@ class EngineTest(unittest.TestCase):
                                    "binding": BINDING, "token": TOKEN})
             with self.assertRaises(BridgeError):
                 client.capabilities()
+
+    def test_history_uses_the_private_engine_credential(self):
+        from unittest.mock import patch
+
+        row = {"session": "run-one", "status": "queued"}
+        with endpoint({}) as origin, patch("neural_commits_bridge.engine.request_json") as request:
+            client = EngineClient({"protocol": PROTOCOL, "source": SOURCE, "origin": origin, "model": "model",
+                                   "binding": BINDING, "token": TOKEN})
+            request.return_value = {"runs": [row]}
+            self.assertEqual(client.history(BINDING), [row])
+            request.assert_called_once_with(origin, f"{RUNS}?scope={BINDING}",
+                                            headers={"Authorization": "Bearer " + TOKEN}, timeout=0.75)
+            request.return_value = {"runs": ["broken"]}
+            with self.assertRaises(BridgeError):
+                client.history(BINDING)
