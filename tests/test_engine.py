@@ -52,6 +52,23 @@ def endpoint(reply):
 
 
 class EngineTest(unittest.TestCase):
+    def test_checks_optional_native_phase_directions(self):
+        phases = [
+            {"feature": "a" * 64, "site": "gguf.l_last.26", "width": 64, "peaks": [{"channel": 3, "delta": 0.01}]},
+            {"feature": "b" * 64, "site": "gguf.l_last.39", "width": 64, "peaks": [{"channel": 9, "delta": -0.02}]},
+        ]
+        row = {"revision": "c" * 64, "slot": "d" * 64, "scope": "e" * 64, "site": phases[0]["site"], "width": 64,
+               "requires": [[item["feature"] for item in phases]], "phases": phases}
+        caps = {"protocol": TRANSFER, "model": "model", "binding": BINDING, "context": 262144, "tools": True,
+                "approved": 1, "lessons": [row]}
+        with endpoint(caps) as origin:
+            client = EngineClient({"protocol": PROTOCOL, "source": SOURCE, "origin": origin, "model": "model",
+                                   "binding": BINDING, "token": TOKEN})
+            self.assertEqual(client.capabilities(), caps)
+            phases[1]["feature"] = phases[0]["feature"]
+            with self.assertRaisesRegex(BridgeError, "applicability"):
+                client.capabilities()
+
     def test_discovery_and_reference_submission(self):
         caps = {"protocol": TRANSFER, "model": "model", "binding": BINDING, "context": 262144, "tools": True,
                 "approved": 0, "lessons": [], "max_output_tokens": 32768, "request_options": ["temperature"]}

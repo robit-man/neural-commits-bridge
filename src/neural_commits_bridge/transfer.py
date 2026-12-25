@@ -112,6 +112,17 @@ class RuntimeClient:
                 "invalid admitted native revision list", 502)
         for row in lessons:
             executable_groups(row)
+            if "phases" in row:
+                phases = row["phases"]
+                require(isinstance(phases, list) and 2 <= len(phases) <= 4 and all(
+                    isinstance(phase, dict) and set(phase) == {"feature", "site", "width", "peaks"}
+                    and is_id(phase["feature"]) for phase in phases), "invalid native phase directions", 502)
+                features = [phase["feature"] for phase in phases]
+                required = row.get("requires", [])
+                require(features == sorted(set(features)) and isinstance(required, list) and features in required,
+                        "native phase directions differ from applicability", 502)
+                for phase in phases:
+                    activation_fields({key: phase[key] for key in ("site", "width", "peaks")})
         return value
 
 
