@@ -27,6 +27,9 @@ Keep v1 exact claims and registered-workflow routing as independent compatibilit
   boundary as `local_inference.accelerated`. Use the provider's existing chat,
   tool and streaming parsing. Send only host-selected applicability features in
   request metadata. Record runtime-reported applications, including the revision.
+- Validate phase-specific activation summaries against the required feature
+  group of their revision. The host uses the trusted request phase to show
+  the coordinates that were active on a confirmed application.
 - Verify the normal response and tool envelope, provider fallbacks, model mismatch,
   stale revision and unsupported requests. Never claim a revision from a settings
   switch, a selected scope or a user's prompt.
@@ -37,8 +40,9 @@ Keep v1 exact claims and registered-workflow routing as independent compatibilit
   and observation paths, protected by the same local trust boundary as the existing
   claim management APIs. Keep verifier input outside web and model invocation.
 - Expose enough to inspect pending observations, admitted profiles and actual
-  applications in web and terminal. Keep setup and reads free from model load and
-  package downloads. Bundle the bridge wheel in Freehand's offline npm install.
+  applications in web and terminal. Include the current comparison arm and completed
+  evaluation count when the engine supplies them. Keep setup and reads free from
+  model load and package downloads. Bundle the bridge wheel in Freehand's offline npm install.
 - Verify clean runtime install with no network, protected inspection and older
   claim/catalog/rollback test suites. Record claims, observations, and native
   applications using their actual state rather than a shared success flag.
